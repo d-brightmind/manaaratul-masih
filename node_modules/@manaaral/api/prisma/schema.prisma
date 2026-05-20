@@ -1,0 +1,303 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  ADMISSION_OFFICER
+  ACCOUNTANT
+  TEACHER
+  PARENT
+  STUDENT
+  LIBRARIAN
+  HOSTEL_MANAGER
+  HR_MANAGER
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  INTERVIEW_SCHEDULED
+  EXAM_SCHEDULED
+  WAITLISTED
+  APPROVED
+  REJECTED
+  ONBOARDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+  WAIVED
+}
+
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  campuses  Campus[]
+  users     User[]
+}
+
+model Campus {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  code      String
+  address   String
+  timezone  String   @default("Africa/Lagos")
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  users     User[]
+  classes   ClassRoom[]
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, code])
+}
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String?
+  campusId     String?
+  email        String   @unique
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+  twoFactorEnabled Boolean @default(false)
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id])
+  campus       Campus?  @relation(fields: [campusId], references: [id])
+  profile      Profile?
+  student      Student?
+  staff        Staff?
+  guardian     Guardian?
+  loginHistory LoginHistory[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Profile {
+  id          String  @id @default(cuid())
+  userId      String  @unique
+  fullName    String
+  arabicName  String?
+  phone       String?
+  avatarUrl   String?
+  nationality String?
+  state       String?
+  lga         String?
+  address     String?
+  user        User    @relation(fields: [userId], references: [id])
+}
+
+model LoginHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  ipAddress String
+  userAgent String
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model Student {
+  id                 String   @id @default(cuid())
+  userId             String?  @unique
+  studentNo          String   @unique
+  gender             String
+  dateOfBirth        DateTime?
+  bloodGroup         String?
+  medicalInformation String?
+  qrCode             String?
+  enrollmentStatus   String   @default("ACTIVE")
+  classRoomId        String?
+  user               User?    @relation(fields: [userId], references: [id])
+  classRoom          ClassRoom? @relation(fields: [classRoomId], references: [id])
+  guardianLinks      StudentGuardian[]
+  attendance         Attendance[]
+  quranProgress      QuranProgress[]
+  invoices           Invoice[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Guardian {
+  id        String   @id @default(cuid())
+  userId    String?  @unique
+  fullName  String
+  phone     String
+  email     String?
+  address   String?
+  user      User?    @relation(fields: [userId], references: [id])
+  students  StudentGuardian[]
+  createdAt DateTime @default(now())
+}
+
+model StudentGuardian {
+  studentId  String
+  guardianId String
+  relation   String
+  student    Student  @relation(fields: [studentId], references: [id])
+  guardian   Guardian @relation(fields: [guardianId], references: [id])
+
+  @@id([studentId, guardianId])
+}
+
+model Staff {
+  id             String   @id @default(cuid())
+  userId         String?  @unique
+  staffNo        String   @unique
+  department     String
+  qualification  String?
+  salaryStructure Json?
+  employmentType String   @default("FULL_TIME")
+  user           User?    @relation(fields: [userId], references: [id])
+  createdAt      DateTime @default(now())
+}
+
+model Application {
+  id              String            @id @default(cuid())
+  applicationNo   String            @unique
+  studentName     String
+  arabicName      String?
+  guardianName    String
+  guardianEmail   String
+  guardianPhone   String
+  program         String
+  session         String
+  status          ApplicationStatus @default(SUBMITTED)
+  passportUrl     String?
+  birthCertificateUrl String?
+  previousRecordsUrl  String?
+  assignedStaffId String?
+  internalNote    String?
+  interviewAt     DateTime?
+  examAt          DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+}
+
+model AcademicSession {
+  id        String @id @default(cuid())
+  name      String @unique
+  isActive  Boolean @default(false)
+  terms     Term[]
+}
+
+model Term {
+  id        String @id @default(cuid())
+  sessionId String
+  name      String
+  startsAt  DateTime
+  endsAt    DateTime
+  session   AcademicSession @relation(fields: [sessionId], references: [id])
+}
+
+model ClassRoom {
+  id        String @id @default(cuid())
+  campusId  String?
+  name      String
+  level     String
+  arm       String?
+  campus    Campus? @relation(fields: [campusId], references: [id])
+  students  Student[]
+  subjects  Subject[]
+}
+
+model Subject {
+  id          String @id @default(cuid())
+  classRoomId String?
+  name        String
+  code        String @unique
+  category    String
+  classRoom   ClassRoom? @relation(fields: [classRoomId], references: [id])
+}
+
+model Attendance {
+  id        String @id @default(cuid())
+  studentId String
+  status    String
+  markedAt  DateTime @default(now())
+  source    String @default("MANUAL")
+  student   Student @relation(fields: [studentId], references: [id])
+}
+
+model QuranProgress {
+  id              String @id @default(cuid())
+  studentId       String
+  surah           String
+  ayahFrom        Int
+  ayahTo          Int
+  tajweedScore    Int
+  fluencyScore    Int
+  memorizationScore Int
+  teacherRemark   String?
+  student         Student @relation(fields: [studentId], references: [id])
+  updatedAt       DateTime @updatedAt
+}
+
+model Invoice {
+  id        String @id @default(cuid())
+  studentId String
+  title     String
+  amount    Decimal @db.Decimal(12, 2)
+  balance   Decimal @db.Decimal(12, 2)
+  status    PaymentStatus @default(PENDING)
+  dueDate   DateTime
+  student   Student @relation(fields: [studentId], references: [id])
+  payments  Payment[]
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id          String @id @default(cuid())
+  invoiceId   String
+  amount      Decimal @db.Decimal(12, 2)
+  provider    String
+  reference   String @unique
+  paidAt      DateTime @default(now())
+  invoice     Invoice @relation(fields: [invoiceId], references: [id])
+  createdAt   DateTime @default(now())
+}
+
+model Expense {
+  id        String @id @default(cuid())
+  title     String
+  amount    Decimal @db.Decimal(12, 2)
+  category  String
+  createdAt DateTime @default(now())
+}
+
+model Announcement {
+  id        String @id @default(cuid())
+  title     String
+  body      String
+  audience  String
+  channel   String
+  createdAt DateTime @default(now())
+}
+
+model Message {
+  id        String @id @default(cuid())
+  senderId  String
+  recipientId String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String @id @default(cuid())
+  actor     String
+  action    String
+  module    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
